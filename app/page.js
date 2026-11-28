@@ -22,6 +22,7 @@ export default function App() {
 
   if (uid === undefined) return <p className="c">Cargando…</p>;
   if (!uid) return <Auth />;
+  if (!me) return <p className="c">Cargando…</p>;
   const ready = me?.needs?.length && me?.offers?.length;
 
   return (
