@@ -185,7 +185,7 @@ function Chat({ me, match, back }) {
   const end = useRef();
   useEffect(() => onSnapshot(query(collection(db, "matches", match.id, "messages"), orderBy("at")),
     (s) => setMsgs(s.docs.map((d) => ({ id: d.id, ...d.data() })))), [match.id]);
-  useEffect(() => end.current?.scrollIntoView(), [msgs]);
+  useEffect(() => { end.current?.scrollIntoView(); }, [msgs]);
   const send = async () => {
     const body = text.trim(); if (!body) return;
     setText("");
