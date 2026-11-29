@@ -2,11 +2,22 @@
   "name": "need",
   "version": "1.0.0",
   "private": true,
-  "scripts": { "dev": "next dev", "build": "next build", "start": "next start" },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "seed": "node scripts/seed.mjs"
+  },
   "dependencies": {
     "firebase": "^10.14.1",
+    "lucide-react": "^1.84.0",
+    "motion": "^14.14.0",
     "next": "14.2.15",
     "react": "18.3.1",
     "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "firebase-admin": "^12.7.0",
+    "playwright": "^1.65.1"
   }
 }

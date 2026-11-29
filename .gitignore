@@ -1,0 +1,23 @@
+# dependencias y build
+node_modules/
+.next/
+out/
+
+# variables de entorno (nunca commitear)
+.env
+.env.local
+.env.*.local
+
+# credenciales de Firebase Admin para el seed (nunca commitear)
+service-account*.json
+*-firebase-adminsdk-*.json
+secrets/
+
+# varios
+.DS_Store
+*.log
+.vercel
+test-results/
+
+# configuración local de herramientas
+.claude/
