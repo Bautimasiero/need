@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import { SkillPicker } from "./SkillPicker";
 import { Avatar } from "./ui/Avatar";
@@ -14,26 +14,45 @@ const STEPS = [
   { key: "about", label: "Sobre vos", tone: "ink" },
 ];
 
-// Onboarding en 3 pasos (Necesito → Ofrezco → Sobre vos). Se reutiliza para editar el perfil.
+const formFrom = (p) => ({
+  displayName: p.displayName || "",
+  city: p.city || "",
+  bio: p.bio || "",
+  needs: p.needs || [],
+  offers: p.offers || [],
+  needNote: p.needNote || "",
+});
+
+// Compara ignorando el orden de las habilidades.
+const snapshot = (f) => JSON.stringify({ ...f, needs: [...f.needs].sort(), offers: [...f.offers].sort() });
+
+// Onboarding en 3 pasos (Necesito → Ofrezco → Sobre vos). Se reutiliza para editar el perfil:
+// en modo edición los pasos funcionan como secciones y se puede guardar desde cualquiera.
 // mode: "onboarding" | "edit"
-export function ProfileEditor({ me, mode = "onboarding", onSaved, onCancel }) {
+// onDirtyChange(bool): avisa al contenedor si hay cambios sin guardar (para confirmar antes de salir).
+export function ProfileEditor({ me, mode = "onboarding", onSaved, onCancel, onDirtyChange }) {
   const [step, setStep] = useState(0);
-  const [f, setF] = useState({
-    displayName: me.displayName || "",
-    city: me.city || "",
-    bio: me.bio || "",
-    needs: me.needs || [],
-    offers: me.offers || [],
-    needNote: me.needNote || "",
-  });
+  const [initial] = useState(() => snapshot(formFrom(me)));
+  const [f, setF] = useState(() => formFrom(me));
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const headingRef = useRef(null);
   const isEdit = mode === "edit";
+  const dirty = useMemo(() => snapshot(f) !== initial, [f, initial]);
   const set = (patch) => { setF((prev) => ({ ...prev, ...patch })); setError(""); };
 
   // Al cambiar de paso, el foco va al título (lectores de pantalla y teclado).
   useEffect(() => { headingRef.current?.focus(); window.scrollTo({ top: 0 }); }, [step]);
+
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+
+  // Recargar o cerrar la pestaña con cambios sin guardar → aviso del navegador.
+  useEffect(() => {
+    if (!dirty || saving) return undefined;
+    const warn = (e) => { e.preventDefault(); e.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty, saving]);
 
   const validate = (i) => {
     if (i === 0 && !f.needs.length) return "Elegí al menos una cosa que necesites.";
@@ -61,6 +80,7 @@ export function ProfileEditor({ me, mode = "onboarding", onSaved, onCancel }) {
     setSaving(true);
     try {
       const saved = await profileService.save(me.id, f);
+      onDirtyChange?.(false);
       onSaved({ ...me, ...saved });
     } catch {
       setError("No se pudo guardar. Revisá tu conexión y probá de nuevo.");
@@ -157,17 +177,34 @@ export function ProfileEditor({ me, mode = "onboarding", onSaved, onCancel }) {
       <div style={{ marginTop: 18 }}><Alert>{error}</Alert></div>
 
       <div className="editor-foot">
-        <div className="editor-foot-inner">
-          {step > 0
-            ? <button type="button" className="btn secondary" onClick={() => goTo(step - 1)}><ArrowLeft size={18} aria-hidden="true" /> Atrás</button>
-            : isEdit && <button type="button" className="btn quiet" onClick={onCancel}>Cancelar</button>}
-          <span className="spacer" />
-          <button type="button" className="btn" onClick={next} disabled={saving}>
-            {last
-              ? (saving ? "Guardando…" : <><Check size={18} aria-hidden="true" /> {isEdit ? "Guardar cambios" : "Guardar y empezar"}</>)
-              : <>Siguiente <ArrowRight size={18} aria-hidden="true" /></>}
-          </button>
-        </div>
+        {isEdit ? (
+          // Edición: guardar está siempre disponible; "Siguiente" solo para recorrer las secciones.
+          <div className="editor-foot-inner">
+            <button type="button" className="btn quiet" onClick={onCancel}>Cancelar</button>
+            <span className="spacer" />
+            <span className="count hide-sm" role="status">{dirty ? "Tenés cambios sin guardar" : "Sin cambios"}</span>
+            {!last && (
+              <button type="button" className="btn secondary" onClick={() => goTo(step + 1)} aria-label={`Siguiente: ${STEPS[step + 1].label}`}>
+                <span className="hide-sm">Siguiente</span> <ArrowRight size={18} aria-hidden="true" />
+              </button>
+            )}
+            <button type="button" className="btn" onClick={save} disabled={saving || !dirty}>
+              {saving ? "Guardando…" : <><Check size={18} aria-hidden="true" /> Guardar cambios</>}
+            </button>
+          </div>
+        ) : (
+          <div className="editor-foot-inner">
+            {step > 0 && (
+              <button type="button" className="btn secondary" onClick={() => goTo(step - 1)}><ArrowLeft size={18} aria-hidden="true" /> Atrás</button>
+            )}
+            <span className="spacer" />
+            <button type="button" className="btn" onClick={next} disabled={saving}>
+              {last
+                ? (saving ? "Guardando…" : <><Check size={18} aria-hidden="true" /> Guardar y empezar</>)
+                : <>Siguiente <ArrowRight size={18} aria-hidden="true" /></>}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

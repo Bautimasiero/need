@@ -379,10 +379,24 @@ a { color: inherit; }
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
 }
 .editor-foot-inner { max-width: 760px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
+.editor-foot .btn { white-space: nowrap; }
 .editor-foot-inner .spacer { flex: 1; }
 .editor-foot .count { font-size: 0.9rem; color: var(--muted); }
 @media (min-width: 960px) {
   .has-shell .editor-foot { left: 248px; }
+}
+/* Dentro de la app (mobile) el pie va encima de la barra de navegación inferior, no debajo. */
+@media (max-width: 959px) {
+  .has-shell .editor-foot {
+    bottom: calc(var(--nav-h) + env(safe-area-inset-bottom));
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .has-shell .editor { padding-bottom: calc(160px + var(--nav-h)); }
+}
+@media (max-width: 559px) {
+  .hide-sm { display: none; }
+  .editor-foot-inner { gap: 8px; }
 }
 
 /* Selector de habilidades */
