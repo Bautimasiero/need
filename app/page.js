@@ -14,6 +14,7 @@ import { ProfileView } from "../components/ProfileView";
 import { LoadingScreen, ConfigMissing } from "../components/StatusScreens";
 import { Logo } from "../components/ui/Logo";
 import { useToast, ToastRegion } from "../components/ui/Toast";
+import { ConfirmDialog } from "../components/ui/ConfirmDialog";
 
 // Punto de entrada: decide qué pantalla mostrar según la sesión y el perfil.
 export default function Page() {
@@ -55,10 +56,19 @@ function SignedInApp({ me, setMe, toast, notify }) {
   const [tab, setTab] = useState("discover");
   const [openMatch, setOpenMatch] = useState(null);
   const [editing, setEditing] = useState(false);
+  const [editorDirty, setEditorDirty] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState(null); // acción a ejecutar si confirma salir sin guardar
   const { matches } = useMatches(me);
   const inProgress = useMemo(() => (matches || []).filter((m) => !m.completed).length, [matches]);
 
-  const go = (t) => { setTab(t); setEditing(false); if (t !== "matches") setOpenMatch(null); };
+  // Toda salida del editor pasa por acá: si hay cambios sin guardar, primero se pide confirmación.
+  const leaveEditor = (action) => {
+    const run = () => { setEditing(false); setEditorDirty(false); action?.(); };
+    if (editing && editorDirty) setPendingLeave(() => run);
+    else run();
+  };
+
+  const go = (t) => leaveEditor(() => { setTab(t); if (t !== "matches") setOpenMatch(null); });
   const editProfile = () => { setTab("profile"); setEditing(true); };
 
   let view;
@@ -81,8 +91,9 @@ function SignedInApp({ me, setMe, toast, notify }) {
   } else if (editing) {
     view = (
       <ProfileEditor
-        me={me} mode="edit" onCancel={() => setEditing(false)}
-        onSaved={(p) => { setMe(p); setEditing(false); notify("Cambios guardados."); }}
+        me={me} mode="edit" onDirtyChange={setEditorDirty}
+        onCancel={() => leaveEditor()}
+        onSaved={(p) => { setMe(p); setEditorDirty(false); setEditing(false); notify("Cambios guardados."); }}
       />
     );
   } else {
@@ -93,6 +104,17 @@ function SignedInApp({ me, setMe, toast, notify }) {
     <AppShell me={me} tab={tab} onTab={go} badge={inProgress} hideNavOnMobile={tab === "matches" && !!openMatch}>
       {view}
       <ToastRegion toast={toast} />
+      <ConfirmDialog
+        open={!!pendingLeave}
+        title="¿Salir sin guardar?"
+        tone="danger"
+        confirmLabel="Salir sin guardar"
+        cancelLabel="Seguir editando"
+        onCancel={() => setPendingLeave(null)}
+        onConfirm={() => { const run = pendingLeave; setPendingLeave(null); run(); }}
+      >
+        <p>Cambiaste tu perfil y todavía no guardaste. Si salís ahora, esos cambios se pierden.</p>
+      </ConfirmDialog>
     </AppShell>
   );
 }

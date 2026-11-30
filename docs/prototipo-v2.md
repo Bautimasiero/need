@@ -190,6 +190,27 @@ de la app. Saltea los que el usuario ya evaluó y avisa si hay menos de 3 compat
   nativo con foco atrapado, `aria-pressed` en chips y en "mostrar contraseña", `role="log"` en el chat,
   contraste AA en todos los textos y `prefers-reduced-motion` respetado (CSS + `useReducedMotion`).
 
+### Corrección: "Editar perfil" no guardaba los cambios
+
+**Síntoma:** al editar Necesito u Ofrezco y volver o recargar, seguían apareciendo las habilidades originales.
+
+**Causa (reproducida con Playwright):** el guardado en Firestore funcionaba bien; el problema era del flujo
+de edición.
+1. En modo edición el único botón que guardaba ("Guardar cambios") aparecía recién en el paso 3. En los
+   pasos 1 y 2 solo había "Cancelar" y "Siguiente", y salir por la navegación o por "Cancelar"
+   descartaba los cambios sin avisar.
+2. En mobile, el pie con esos botones quedaba tapado por la barra de navegación inferior (las dos fijas
+   abajo y la barra encima), así que no se podía tocar ni "Siguiente" ni "Guardar".
+
+**Solución** (sin tocar `firestore.rules` ni el esquema):
+- En edición, "Guardar cambios" está disponible en todos los pasos (deshabilitado si no hay cambios) y
+  guarda lo editado en todos ellos. Los pasos funcionan como secciones.
+- El editor detecta cambios sin guardar. Salir por la navegación o por "Cancelar" muestra
+  "¿Salir sin guardar?" y recargar o cerrar la pestaña dispara el aviso del navegador.
+- En mobile, el pie del editor queda encima de la barra de navegación.
+- Al guardar, el perfil se actualiza en el estado de la app, así que el cambio se ve al instante en Mi perfil
+  y en Descubrir (que vuelve a buscar candidatos), y se mantiene al recargar.
+
 ## 6. Capturas (`docs/capturas/`)
 
 Cada pantalla está a 1440 px y a 390 px (`*-1440.png` / `*-390.png`).
@@ -208,7 +229,8 @@ Cada pantalla está a 1440 px y a 390 px (`*-1440.png` / `*-390.png`).
 | `13-chat-confirmar-dialogo` / `14-chat-completado` | Confirmación / estado final |
 | `15-matches` | Lista de matches con estado |
 | `16-perfil` | Perfil con "Cerrar sesión" |
-| `17-editar-bloqueada` | Edición: habilidades bloqueadas por estar en la otra lista (solo 1440) |
+| `17-editar-bloqueada` | Edición: habilidades bloqueadas por estar en la otra lista y "Guardar cambios" disponible en cualquier paso |
+| `18-editar-aviso` | Aviso al salir con cambios sin guardar (solo 390) |
 
 ![Bienvenida](capturas/01-bienvenida-1440.png)
 ![Descubrir](capturas/08-descubrir-tarjetas-1440.png)
