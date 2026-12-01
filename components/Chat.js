@@ -1,12 +1,14 @@
 "use client";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
-import { ArrowLeft, Check, CheckCheck, Handshake, Send } from "lucide-react";
+import { ArrowLeft, Ban, Check, CheckCheck, Flag, Handshake, MoreVertical, Send, ShieldOff } from "lucide-react";
 import { Avatar } from "./ui/Avatar";
 import { TradeLine } from "./ui/TradeTicket";
 import { Alert } from "./ui/Alert";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
+import { ReportDialog } from "./ReportDialog";
 import { useMessages } from "../hooks/useMessages";
 import { matchService } from "../services/matchService";
+import { safetyService } from "../services/safetyService";
 
 const timeFmt = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const dayFmt = new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long" });
@@ -26,16 +28,59 @@ function dayLabel(d) {
 
 const SUGGESTIONS = ["¡Hola! ¿Qué día te queda bien?", "¿Lo hacemos en tu casa o en la mía?", "Yo puedo los fines de semana."];
 
-export function Chat({ me, match, onBack }) {
+export function Chat({ me, match, onBack, notify }) {
   const { messages, error, send } = useMessages(match.id, me.id);
   const [text, setText] = useState("");
   const [asking, setAsking] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [confirmError, setConfirmError] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  const [askBlock, setAskBlock] = useState(false);
+  const [blockBusy, setBlockBusy] = useState(false);
   const listRef = useRef(null);
   const inputRef = useRef(null);
+  const menuRef = useRef(null);
   const inputId = useId();
   const other = match.other;
+  const blocked = match.blockedByMe || match.blockedMe;
+
+  // Cierra el menú de opciones al tocar afuera o con Esc.
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const close = (e) => { if (e.type === "keydown" ? e.key === "Escape" : !menuRef.current?.contains(e.target)) setMenuOpen(false); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
+  }, [menuOpen]);
+
+  const block = async () => {
+    setBlockBusy(true);
+    try {
+      await safetyService.block(me.id, other.id);
+      setAskBlock(false);
+      notify?.(`Bloqueaste a ${other.displayName}.`);
+    } catch {
+      notify?.("No se pudo bloquear. Probá de nuevo.", "error");
+    }
+    setBlockBusy(false);
+  };
+
+  const unblock = async () => {
+    try {
+      await safetyService.unblock(me.id, other.id);
+      notify?.(`Desbloqueaste a ${other.displayName}.`);
+    } catch {
+      notify?.("No se pudo desbloquear. Probá de nuevo.", "error");
+    }
+  };
+
+  const report = async ({ reason, details, alsoBlock }) => {
+    await safetyService.report({ matchId: match.id, reporter: me.id, reported: other.id, reason, details });
+    if (alsoBlock && !match.blockedByMe) await safetyService.block(me.id, other.id);
+    setReporting(false);
+    notify?.(alsoBlock ? "Gracias. Recibimos tu reporte y bloqueamos a la persona." : "Gracias. Recibimos tu reporte.");
+  };
 
   useEffect(() => {
     const el = listRef.current;
@@ -70,17 +115,45 @@ export function Chat({ me, match, onBack }) {
         <button type="button" className="icon-btn back-btn" onClick={onBack} aria-label="Volver a Matches">
           <ArrowLeft size={22} aria-hidden="true" />
         </button>
-        <Avatar uid={other.id} name={other.displayName} size={44} />
+        <Avatar uid={other.id} name={other.displayName} photo={other.photo} size={44} />
         <div className="who">
-          <b>{other.displayName}</b>
+          <b>{other.displayName}{other.age ? <span className="muted-age">, {other.age}</span> : null}</b>
           <TradeLine youGive={match.youGive} youGet={match.youGet} />
+        </div>
+        <div className="chat-menu" ref={menuRef}>
+          <button
+            type="button" className="icon-btn" aria-label="Opciones del chat" aria-haspopup="true"
+            aria-expanded={menuOpen} onClick={() => setMenuOpen((v) => !v)}
+          >
+            <MoreVertical size={22} aria-hidden="true" />
+          </button>
+          {menuOpen && (
+            <ul className="menu-list">
+              <li>
+                <button type="button" onClick={() => { setMenuOpen(false); setReporting(true); }}>
+                  <Flag size={18} aria-hidden="true" /> Reportar a {other.displayName}
+                </button>
+              </li>
+              <li>
+                {match.blockedByMe ? (
+                  <button type="button" onClick={() => { setMenuOpen(false); unblock(); }}>
+                    <ShieldOff size={18} aria-hidden="true" /> Desbloquear a {other.displayName}
+                  </button>
+                ) : (
+                  <button type="button" className="danger-item" onClick={() => { setMenuOpen(false); setAskBlock(true); }}>
+                    <Ban size={18} aria-hidden="true" /> Bloquear a {other.displayName}
+                  </button>
+                )}
+              </li>
+            </ul>
+          )}
         </div>
       </header>
 
       <div className="msgs" ref={listRef} role="log" aria-live="polite" aria-label="Mensajes">
         {messages === null && <p className="muted" style={{ margin: "auto" }}>Cargando mensajes…</p>}
 
-        {messages && messages.length === 0 && (
+        {messages && messages.length === 0 && !blocked && (
           <div className="chat-empty">
             <Handshake size={34} aria-hidden="true" />
             <p>Arranquen por acá: propongan día, lugar y cómo van a hacer el intercambio.</p>
@@ -111,7 +184,19 @@ export function Chat({ me, match, onBack }) {
         })}
       </div>
 
-      {match.completed ? (
+      {blocked ? (
+        <div className="blocked-bar" role="status">
+          <Ban size={22} aria-hidden="true" />
+          {match.blockedByMe ? (
+            <>
+              <p><b>Bloqueaste a {other.displayName}.</b> No pueden escribirse y no se van a cruzar en Descubrir.</p>
+              <button type="button" className="btn secondary small" onClick={unblock}>Desbloquear</button>
+            </>
+          ) : (
+            <p><b>Este chat ya no está disponible.</b> No se pueden enviar mensajes.</p>
+          )}
+        </div>
+      ) : match.completed ? (
         <div className="exchange-done" role="status">
           <CheckCheck size={30} aria-hidden="true" />
           <div>
@@ -134,18 +219,37 @@ export function Chat({ me, match, onBack }) {
         </div>
       )}
 
-      <form className="composer" onSubmit={submit}>
-        <label htmlFor={inputId} className="sr-only">Escribí un mensaje</label>
-        <textarea
-          id={inputId} ref={inputRef} className="textarea" rows={1} maxLength={1000}
-          placeholder="Escribí un mensaje…" value={text} onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) submit(e); }}
-        />
-        <button type="submit" className="btn" aria-label="Enviar mensaje" disabled={!text.trim()}>
-          <Send size={20} aria-hidden="true" />
-        </button>
-      </form>
-      {error && <div style={{ padding: "0 10px 10px" }}><Alert>{error}</Alert></div>}
+      {!blocked && (
+        <form className="composer" onSubmit={submit}>
+          <label htmlFor={inputId} className="sr-only">Escribí un mensaje</label>
+          <textarea
+            id={inputId} ref={inputRef} className="textarea" rows={1} maxLength={1000}
+            placeholder="Escribí un mensaje…" value={text} onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) submit(e); }}
+          />
+          <button type="submit" className="btn" aria-label="Enviar mensaje" disabled={!text.trim()}>
+            <Send size={20} aria-hidden="true" />
+          </button>
+        </form>
+      )}
+      {error && !blocked && <div style={{ padding: "0 10px 10px" }}><Alert>{error}</Alert></div>}
+
+      <ReportDialog open={reporting} name={other.displayName} onSubmit={report} onCancel={() => setReporting(false)} />
+
+      <ConfirmDialog
+        open={askBlock}
+        title={`¿Bloquear a ${other.displayName}?`}
+        tone="danger"
+        confirmLabel="Bloquear"
+        busy={blockBusy}
+        onConfirm={block}
+        onCancel={() => setAskBlock(false)}
+      >
+        <p>
+          No van a poder escribirse y no se van a volver a cruzar en Descubrir. {other.displayName} no recibe
+          un aviso, pero va a ver que el chat ya no está disponible. Podés desbloquear cuando quieras.
+        </p>
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={asking}

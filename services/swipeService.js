@@ -6,6 +6,7 @@ import { exchangeBetween, byAffinity } from "../lib/matching";
 
 export const swipeService = {
   // Candidatos: ofrecen algo que necesito, necesitan algo que ofrezco y todavía no los evalué.
+  // Solo perfiles verificados (mayores de edad con foto): los perfiles viejos sin completar no aparecen.
   async candidates(me) {
     const db = getDb();
     const mine = await getDocs(query(collection(db, "swipes"), where("from", "==", me.id)));
@@ -16,6 +17,7 @@ export const swipeService = {
     return snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .filter((u) => u.id !== me.id && !seen.has(u.id) && u.needs?.some((n) => me.offers.includes(n)))
+      .filter((u) => u.age >= 18 && u.photo)
       .map((u) => ({ ...u, ...exchangeBetween(me, u) }))
       .sort(byAffinity);
   },

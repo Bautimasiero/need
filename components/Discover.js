@@ -7,8 +7,8 @@ import { MatchCelebration } from "./MatchCelebration";
 import { Tags } from "./ui/Tags";
 import { useCandidates } from "../hooks/useCandidates";
 
-export function Discover({ me, onEditProfile, onOpenChat, onGoMatches, hasMatches, notify }) {
-  const { list, error, reload, decide } = useCandidates(me);
+export function Discover({ me, blocked, onEditProfile, onOpenChat, onGoMatches, hasMatches, notify }) {
+  const { list, error, reload, decide } = useCandidates(me, blocked);
   const [dir, setDir] = useState(1);
   const [match, setMatch] = useState(null); // { person, matchId }
 

@@ -4,6 +4,9 @@ import { MapPin } from "lucide-react";
 import { Logo } from "./ui/Logo";
 import { Avatar } from "./ui/Avatar";
 import { TradeTicket } from "./ui/TradeTicket";
+import { portrait } from "../lib/portrait";
+
+const LUCIA = portrait({ bg: "#7a3b2e", skin: "#d9a27e", hair: "#3b2416", shirt: "#2c6a43", long: true });
 
 const STEPS = [
   {
@@ -67,9 +70,9 @@ export function Welcome({ onRegister, onLogin }) {
             <div className="paper-card">
               <span className="stamp yes" aria-hidden="true">Me interesa</span>
               <div className="card-head">
-                <Avatar uid="demo-lucia" name="Lucía Ferrer" size={60} />
+                <Avatar uid="demo-lucia" name="Lucía Ferrer" photo={LUCIA} size={64} />
                 <div>
-                  <p className="card-name">Lucía</p>
+                  <p className="card-name">Lucía<span className="card-age">, 34</span></p>
                   <p className="card-place"><MapPin size={14} aria-hidden="true" /> Godoy Cruz</p>
                 </div>
               </div>

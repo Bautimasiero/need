@@ -31,6 +31,9 @@
   --yes: #1d4e89;
   --yes-tint: #dbe5f1;
 
+  --sun: #f6b81c;      /* sol de Mendoza: solo en la celebración del match */
+  --sun-ray: #f0a913;
+
   --error: #8c1d47;
   --error-tint: #f5dde6;
 
@@ -357,7 +360,7 @@ a { color: inherit; }
    ========================================================================= */
 .editor { max-width: 760px; margin: 0 auto; padding: 20px 16px 140px; }
 .progress { display: grid; gap: 10px; margin-bottom: 26px; }
-.progress-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.progress-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .progress-step {
   display: grid; gap: 8px; padding: 0; border: 0; background: none; text-align: left;
   font-size: 0.85rem; font-weight: 650; color: var(--muted);
@@ -570,26 +573,39 @@ kbd {
 /* =========================================================================
    Celebración de match
    ========================================================================= */
+/* Fondo de sol mendocino con rayos (versión final: más color y energía). */
 .overlay {
   position: fixed; inset: 0; z-index: 120;
   display: grid; place-items: center; padding: 16px;
-  background: var(--ink);
-  color: var(--on-fill);
-  overflow-y: auto;
+  background: var(--sun);
+  color: var(--ink);
+  overflow: hidden auto;
 }
-.celebrate { width: 100%; max-width: 460px; text-align: center; display: grid; gap: 22px; justify-items: center; }
-.celebrate .kicker { color: #cbbfae; }
-.celebrate h2 { font-size: clamp(3rem, 12vw, 4.6rem); line-height: 0.95; }
-.celebrate p { color: #e3d8c8; max-width: 34ch; margin-inline: auto; }
+.sunburst {
+  position: absolute; inset: -50%;
+  background: repeating-conic-gradient(from 0deg at 50% 50%, var(--sun) 0deg 10deg, var(--sun-ray) 10deg 20deg);
+  animation: spin 60s linear infinite;
+  pointer-events: none;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.confetti i { position: absolute; height: 7px; border-radius: 2px; }
+.celebrate {
+  position: relative; z-index: 1;
+  width: 100%; max-width: 460px; text-align: center; display: grid; gap: 20px; justify-items: center;
+}
+.celebrate .kicker { color: var(--ink); letter-spacing: 0.22em; }
+.celebrate h2 {
+  font-size: clamp(3.2rem, 13vw, 5rem); line-height: 0.95; color: var(--ink);
+  text-shadow: 3px 3px 0 var(--card);
+}
+.celebrate p { color: var(--ink); max-width: 34ch; margin-inline: auto; font-weight: 550; }
 .pair { display: flex; align-items: center; }
-.pair .avatar { box-shadow: 0 0 0 4px var(--ink); }
-.pair .avatar + .avatar { margin-left: -14px; }
-.celebrate .ticket { width: 100%; text-align: left; }
+.pair .avatar { box-shadow: 0 0 0 5px var(--card), 5px 6px 0 5px var(--ink); }
+.pair span + span .avatar { margin-left: -16px; }
+.celebrate .ticket { width: 100%; text-align: left; box-shadow: 4px 4px 0 var(--ink); border-radius: var(--radius); }
 .celebrate .actions { display: grid; gap: 10px; width: 100%; }
-.celebrate .btn { border-color: var(--on-fill); }
-.celebrate .btn.primary-light { background: var(--on-fill); color: var(--ink); }
-.celebrate .btn.secondary { color: var(--on-fill); }
-.celebrate :focus-visible { outline-color: var(--on-fill); }
+.celebrate .btn.secondary { background: var(--card); }
 
 /* =========================================================================
    Matches + chat
@@ -733,4 +749,100 @@ kbd {
     animation-duration: 0.01ms !important; animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important; scroll-behavior: auto !important;
   }
+}
+
+/* =========================================================================
+   Versión final: foto, edad, horarios, cosas, reportes y bloqueos
+   ========================================================================= */
+.label { font-weight: 650; font-size: 0.95rem; margin: 0; }
+.avatar.photo { display: block; object-fit: cover; padding: 0; }
+.field-error { color: var(--error); font-size: 0.9rem; font-weight: 600; }
+
+.notice {
+  display: flex; gap: 12px; align-items: flex-start; margin-bottom: 22px;
+  padding: 14px 16px; border-radius: 14px; border: 2px solid var(--ink); background: var(--card);
+}
+.notice svg { flex: none; margin-top: 2px; color: var(--yes); }
+.notice p { font-size: 0.95rem; color: var(--ink-2); }
+.notice b { color: var(--ink); }
+
+.photo-field {
+  display: flex; flex-wrap: wrap; gap: 18px; align-items: center;
+  padding: 16px; border-radius: 16px; background: var(--paper-2); border: 2px solid transparent;
+}
+.photo-field.invalid { border-color: var(--error); }
+.photo-field-body { flex: 1; min-width: 220px; display: grid; gap: 8px; }
+.photo-field .hint { font-size: 0.88rem; color: var(--ink-2); }
+.photo-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+.locked {
+  display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 14px;
+  border-radius: 12px; border: 2px dashed var(--line-strong); color: var(--ink); font-weight: 600;
+}
+
+.avail { display: grid; gap: 14px; }
+.avail-presets { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.avail-presets .chip { min-height: 36px; font-size: 0.88rem; }
+.avail-grid {
+  display: grid; grid-template-columns: 48px repeat(3, minmax(0, 1fr)); gap: 6px;
+  max-width: 520px;
+}
+.avail-row { display: contents; }
+.avail-head { font-size: 0.85rem; font-weight: 700; text-align: center; line-height: 1.2; }
+.avail-head small { display: block; font-weight: 500; color: var(--muted); font-size: 0.74rem; }
+.avail-day { align-self: center; font-weight: 700; font-size: 0.9rem; }
+.avail-cell {
+  height: 44px; border-radius: 10px; border: 2px solid var(--line-strong); background: var(--card);
+  display: grid; place-items: center; color: var(--on-fill);
+}
+.avail-cell:hover { border-color: var(--ink); }
+.avail-cell[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); }
+.avail-summary { font-size: 0.93rem; color: var(--ink-2); }
+
+.card-age { font-family: var(--font-display); color: var(--ink-2); }
+.card-avail { display: flex; gap: 6px; align-items: flex-start; margin-top: 10px; font-size: 0.88rem; color: var(--ink-2); }
+.card-avail svg { flex: none; margin-top: 2px; }
+.tag svg { flex: none; }
+.muted-age { color: var(--muted); }
+
+.chat-menu { position: relative; margin-left: auto; }
+.menu-list {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 240px;
+  background: var(--card); border: 2px solid var(--ink); border-radius: 14px; box-shadow: var(--shadow-hard);
+  padding: 6px;
+}
+.menu-list button {
+  width: 100%; display: flex; align-items: center; gap: 10px; text-align: left;
+  min-height: 44px; padding: 8px 12px; border: 0; border-radius: 10px; background: transparent; font-weight: 600;
+}
+.menu-list button:hover { background: var(--paper-2); }
+.menu-list .danger-item { color: var(--error); }
+
+.blocked-bar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin: 0 14px 12px; padding: 14px; border-radius: 16px; background: var(--paper-2); border: 2px dashed var(--line-strong);
+}
+.blocked-bar p { flex: 1; min-width: 200px; font-size: 0.92rem; color: var(--ink-2); }
+.blocked-bar b { color: var(--ink); }
+.status.blocked { border-style: dashed; color: var(--muted); border-color: var(--muted); }
+
+.reasons { border: 0; padding: 0; margin: 16px 0 0; display: grid; gap: 6px; }
+.reasons legend { margin-bottom: 8px; }
+.reason, .check {
+  display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 10px; cursor: pointer;
+  font-size: 0.95rem;
+}
+.reason:hover, .check:hover { background: var(--paper-2); }
+.reason input, .check input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--ink); flex: none; }
+.check { margin-top: 10px; }
+.dialog form > p { margin-top: 10px; color: var(--ink-2); }
+@media (max-width: 480px) {
+  .progress-step { font-size: 0.78rem; }
+}
+.chat-head b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.menu-list { min-width: 290px; }
+.menu-list button { white-space: nowrap; }
+@media (max-width: 559px) {
+  .chat-head b { font-size: 1.15rem; }
+  .chat-head .trade-line { font-size: 0.78rem; }
 }

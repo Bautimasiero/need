@@ -32,7 +32,7 @@ export function AppShell({ me, tab, onTab, badge = 0, children, hideNavOnMobile 
           ))}
         </ul>
         <button type="button" className="nav-me" onClick={() => onTab("profile")}>
-          <Avatar uid={me.id} name={me.displayName} size={38} />
+          <Avatar uid={me.id} name={me.displayName} photo={me.photo} size={38} />
           <span style={{ minWidth: 0 }}>
             <b>{me.displayName}</b>
             <span className="meta-city">{me.city}</span>

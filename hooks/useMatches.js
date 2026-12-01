@@ -4,8 +4,8 @@ import { matchService } from "../services/matchService";
 import { profileService } from "../services/profileService";
 import { exchangeBetween } from "../lib/matching";
 
-// Matches en tiempo real, enriquecidos con el perfil del otro y el intercambio.
-export function useMatches(me) {
+// Matches en tiempo real, enriquecidos con el perfil del otro, el intercambio y los bloqueos.
+export function useMatches(me, blocks) {
   const [raw, setRaw] = useState(null);
   const [profiles, setProfiles] = useState({});
   const [error, setError] = useState("");
@@ -39,10 +39,12 @@ export function useMatches(me) {
           iConfirmed: confirmed.includes(me.id),
           otherConfirmed: confirmed.includes(otherId),
           completed: confirmed.length === 2,
+          blockedByMe: blocks.byMe.has(otherId),
+          blockedMe: blocks.ofMe.has(otherId),
         };
       })
       .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
-  }, [raw, profiles, me]);
+  }, [raw, profiles, me, blocks]);
 
   return { matches, error };
 }

@@ -11,7 +11,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { initializeApp, cert } from "firebase-admin/app";
-import { getFirestore, FieldValue } from "firebase-admin/firestore";
+import { getFirestore, FieldValue, Timestamp } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
 
 // ---------- Config ----------
@@ -26,11 +26,17 @@ const targetArg = args.includes("--target") ? args[args.indexOf("--target") + 1]
 const clean = args.includes("--clean");
 if (args.includes("--target") && (!targetArg || targetArg.startsWith("--"))) fail("Falta el uid (o email) después de --target.");
 
-const credPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
-if (!credPath) fail("Definí GOOGLE_APPLICATION_CREDENTIALS con la ruta al JSON de la service account (ver .env.example).");
-if (!existsSync(resolve(credPath))) fail(`No encuentro el archivo de credenciales en: ${resolve(credPath)}`);
-
-initializeApp({ credential: cert(JSON.parse(readFileSync(resolve(credPath), "utf8"))) });
+// Con el emulador (FIRESTORE_EMULATOR_HOST) no hacen falta credenciales.
+const emulator = Boolean(process.env.FIRESTORE_EMULATOR_HOST);
+if (emulator) {
+  initializeApp({ projectId: process.env.GCLOUD_PROJECT || "demo-need" });
+  console.log(`(Usando el emulador en ${process.env.FIRESTORE_EMULATOR_HOST})`);
+} else {
+  const credPath = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  if (!credPath) fail("Definí GOOGLE_APPLICATION_CREDENTIALS con la ruta al JSON de la service account (ver .env.example).");
+  if (!existsSync(resolve(credPath))) fail(`No encuentro el archivo de credenciales en: ${resolve(credPath)}`);
+  initializeApp({ credential: cert(JSON.parse(readFileSync(resolve(credPath), "utf8"))) });
+}
 const db = getFirestore();
 const auth = getAuth();
 
@@ -74,14 +80,56 @@ const DEMO = [
     bio: "Hago muebles con madera recuperada y tengo una huerta grande en el fondo de casa.",
     needNote: "Mi hijo rinde matemática en diciembre." },
 ];
+// Datos de la versión final: edad (con fecha privada), retrato ilustrado, horarios y cosas.
+const EXTRA = {
+  "demo01":{"age":34,"look":["#7a3b2e","#d9a27e","#3b2416","#2c6a43",true],"availability":["sab-manana","sab-tarde","dom-tarde"]},
+  "demo02":{"age":41,"look":["#2f5d62","#c98e6b","#1d1410","#a4500f",false],"availability":["lun-noche","mie-noche","vie-noche","sab-manana"],"addOffers":["Herramientas"]},
+  "demo03":{"age":27,"look":["#5b4a8a","#e0b394","#6b3a1f","#1d4e89",true],"availability":["lun-tarde","mar-tarde","jue-tarde"]},
+  "demo04":{"age":58,"look":["#6b5b1f","#b07c5b","#9a9a9a","#2f5d62",false],"availability":["lun-manana","mar-manana","mie-manana","jue-manana","vie-manana"]},
+  "demo05":{"age":36,"look":["#8a3f5c","#d6a07c","#2a1a12","#e7c9a4",true],"availability":["mar-tarde","jue-tarde","dom-manana"],"addNeeds":["Plantas y plantines"]},
+  "demo06":{"age":22,"look":["#35603a","#e3b896","#18110c","#7a3b2e",false],"availability":["lun-noche","mar-noche","sab-tarde","dom-tarde"],"addNeeds":["Bicicleta o monopatín"]},
+  "demo07":{"age":45,"look":["#3e4f7a","#c48a66","#5a3420","#a4500f",true],"availability":["mie-tarde","vie-tarde","sab-manana"]},
+  "demo08":{"age":50,"look":["#7a4a1c","#a8714f","#2d211a","#2c6a43",false],"availability":["sab-manana","sab-tarde","dom-manana"],"addOffers":["Plantas y plantines"]},
+  "demo09":{"age":31,"look":["#2f5d62","#e6bb9a","#8c4a25","#5b4a8a",true],"availability":["lun-tarde","mie-tarde","vie-tarde"],"addOffers":["Libros y apuntes"]},
+  "demo10":{"age":29,"look":["#1d4e89","#bf8661","#1a120d","#f6b81c",false],"availability":["lun-manana","mie-manana","vie-manana","sab-manana"],"addOffers":["Bicicleta o monopatín"]},
+  "demo11":{"age":38,"look":["#8a3f5c","#dcae8a","#3d2416","#2f5d62",true],"availability":["mar-noche","jue-noche","dom-tarde"],"addNeeds":["Muebles"]},
+  "demo12":{"age":47,"look":["#35603a","#b8805e","#4a3326","#7a4a1c",false],"availability":["sab-manana","sab-tarde","dom-manana","dom-tarde"],"addOffers":["Muebles"]},
+};
+for (const d of DEMO) {
+  const e = EXTRA[d.uid];
+  const [bg, skin, hair, shirt, long] = e.look;
+  Object.assign(d, {
+    age: e.age,
+    availability: e.availability,
+    photo: portrait({ bg, skin, hair, shirt, long }),
+    offers: [...d.offers, ...(e.addOffers || [])],
+    needs: [...d.needs, ...(e.addNeeds || [])],
+  });
+}
 const DEMO_IDS = DEMO.map((d) => d.uid);
+
+// Fecha de nacimiento coherente con la edad: cumple años dentro de 1 a 4 meses.
+function birthDateFor(age, i) {
+  const d = new Date();
+  d.setUTCHours(0, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + 30 + i * 7);
+  d.setUTCFullYear(d.getUTCFullYear() - age - 1);
+  return Timestamp.fromDate(d);
+}
+
+// Retrato ilustrado (SVG): igual que lib/portrait.js. Es un dibujo, no una foto real.
+function portrait({ bg, skin, hair, shirt, long }) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><rect width="120" height="120" fill="${bg}"/>${long ? `<path d="M30 62 Q28 26 60 24 Q92 26 90 62 L92 96 L28 96 Z" fill="${hair}"/>` : ""}<path d="M18 120 Q20 86 60 84 Q100 86 102 120 Z" fill="${shirt}"/><rect x="52" y="70" width="16" height="18" rx="6" fill="${skin}"/><ellipse cx="60" cy="54" rx="22" ry="25" fill="${skin}"/><path d="M37 50 Q38 26 60 26 Q84 26 84 50 Q74 38 60 40 Q46 38 37 50 Z" fill="${hair}"/><circle cx="52" cy="56" r="2.4" fill="#211d18"/><circle cx="68" cy="56" r="2.4" fill="#211d18"/><path d="M53 66 Q60 71 67 66" stroke="#211d18" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>`;
+  return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+}
 
 // ---------- Acciones ----------
 async function seedProfiles() {
   const batch = db.batch();
-  for (const { uid, ...p } of DEMO) {
+  DEMO.forEach(({ uid, ...p }, i) => {
+    batch.set(db.doc(`users/${uid}/private/info`), { birthDate: birthDateFor(p.age, i) });
     batch.set(db.doc(`users/${uid}`), { ...p, demo: true, updatedAt: FieldValue.serverTimestamp() });
-  }
+  });
   await batch.commit();
   console.log(`✔ ${DEMO.length} perfiles demo creados/actualizados.`);
 
@@ -159,8 +207,8 @@ async function cleanDemo() {
   for (const m of matchDocs) await db.recursiveDelete(m.ref); // incluye los mensajes del chat
   const batch = db.batch();
   new Map(swipeDocs.map((d) => [d.id, d.ref])).forEach((ref) => batch.delete(ref));
-  DEMO_IDS.forEach((id) => batch.delete(db.doc(`users/${id}`)));
   await batch.commit();
+  for (const id of DEMO_IDS) await db.recursiveDelete(db.doc(`users/${id}`)); // incluye private/info
   for (const id of DEMO_IDS) await auth.deleteUser(id).catch(() => {});
   console.log(`✔ Datos demo borrados (${DEMO_IDS.length} perfiles, ${swipeDocs.length} swipes, ${matchDocs.length} matches).`);
 }
