@@ -21,3 +21,8 @@ test-results/
 
 # configuración local de herramientas
 .claude/
+
+# logs del emulador de Firebase
+firestore-debug.log
+firebase-debug.log
+ui-debug.log

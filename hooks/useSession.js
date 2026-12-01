@@ -2,8 +2,17 @@
 import { useEffect, useState } from "react";
 import { authService } from "../services/authService";
 import { profileService } from "../services/profileService";
+import { ageFrom } from "../lib/age";
 
-// Sesión + perfil del usuario logueado.
+// Perfil completo = lo que exige la versión final (los perfiles viejos lo completan al entrar).
+export function isProfileComplete(p) {
+  return Boolean(
+    p?.displayName && p?.needs?.length && p?.offers?.length
+    && p?.photo && p?.availability?.length && p?.birthDate && p?.age >= 18,
+  );
+}
+
+// Sesión + perfil del usuario logueado (público + fecha de nacimiento privada).
 // status: "loading" | "signedOut" | "signedIn"
 export function useSession() {
   const [status, setStatus] = useState("loading");
@@ -18,7 +27,18 @@ export function useSession() {
     }
     setStatus("loading");
     try {
-      setProfile({ ...(await profileService.get(user.uid)), email: user.email });
+      const [pub, birthDate] = await Promise.all([
+        profileService.get(user.uid),
+        profileService.getBirthDate(user.uid).catch(() => null),
+      ]);
+      const p = { ...pub, birthDate, email: user.email };
+      // Si cumplió años desde la última vez, actualiza la edad pública.
+      const age = ageFrom(birthDate);
+      if (isProfileComplete(p) && age !== p.age) {
+        p.age = age;
+        profileService.syncAge(user.uid, age).catch(() => {});
+      }
+      setProfile(p);
       setError("");
     } catch {
       setProfile({ id: user.uid, email: user.email });
@@ -27,7 +47,5 @@ export function useSession() {
     setStatus("signedIn");
   }), []);
 
-  const isComplete = Boolean(profile?.displayName && profile?.needs?.length && profile?.offers?.length);
-
-  return { status, profile, setProfile, isComplete, error };
+  return { status, profile, setProfile, isComplete: isProfileComplete(profile), error };
 }

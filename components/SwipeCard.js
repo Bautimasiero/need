@@ -1,6 +1,7 @@
 "use client";
 import { motion, useMotionValue, useReducedMotion, useTransform } from "motion/react";
-import { MapPin } from "lucide-react";
+import { CalendarClock, MapPin } from "lucide-react";
+import { summarize } from "../lib/availability";
 import { Avatar } from "./ui/Avatar";
 import { TradeTicket } from "./ui/TradeTicket";
 
@@ -48,14 +49,17 @@ export function SwipeCard({ person, depth, onSwipe }) {
       <motion.span className="stamp no" style={{ opacity: no }} aria-hidden="true">Paso</motion.span>
 
       <div className="card-head">
-        <Avatar uid={person.id} name={person.displayName} size={64} />
+        <Avatar uid={person.id} name={person.displayName} photo={person.photo} size={76} />
         <div style={{ minWidth: 0 }}>
-          <h2 className="card-name">{person.displayName}</h2>
+          <h2 className="card-name">{person.displayName}<span className="card-age">, {person.age}</span></h2>
           {person.city && <p className="card-place"><MapPin size={14} aria-hidden="true" /> {person.city}</p>}
         </div>
       </div>
 
       {person.bio && <p className="card-bio">{person.bio}</p>}
+      {person.availability?.length > 0 && (
+        <p className="card-avail"><CalendarClock size={15} aria-hidden="true" /> {summarize(person.availability)}</p>
+      )}
       {person.needNote && (
         <p className="card-note"><b>Lo que busca:</b> {person.needNote}</p>
       )}

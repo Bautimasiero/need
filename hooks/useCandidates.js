@@ -1,9 +1,9 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { swipeService } from "../services/swipeService";
 
-// Pila de perfiles compatibles para Descubrir.
-export function useCandidates(me) {
+// Pila de perfiles compatibles para Descubrir (sin personas bloqueadas en ninguna dirección).
+export function useCandidates(me, blocked) {
   const [list, setList] = useState(null); // null = cargando
   const [error, setError] = useState("");
 
@@ -26,5 +26,6 @@ export function useCandidates(me) {
     return swipeService.decide(me, other, decision);
   }, [me]);
 
-  return { list, error, reload: load, decide };
+  const visible = useMemo(() => list && list.filter((u) => !blocked.has(u.id)), [list, blocked]);
+  return { list: visible, error, reload: load, decide };
 }

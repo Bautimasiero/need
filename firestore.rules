@@ -2,21 +2,65 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
 
-    // Perfiles: cualquiera logueado los ve, solo el dueño los edita
-    match /users/{uid} {
-      allow read: if request.auth != null;
-      allow write: if request.auth.uid == uid
-        && request.resource.data.needs is list && request.resource.data.needs.size() > 0
-        && request.resource.data.offers is list && request.resource.data.offers.size() > 0;
+    function signedIn() { return request.auth != null; }
+
+    // Mayor de edad: 18 años son 6574 o 6575 días según los bisiestos del medio.
+    // La regla usa 6574 (tolerancia de 1 día); la app valida la fecha exacta.
+    function adultBirthDate(d) {
+      return d is timestamp
+        && d <= request.time - duration.value(6574, 'd')
+        && d >= timestamp.date(1900, 1, 1);
     }
 
-    // Swipes: id = "origen_destino". Solo veo los míos y los "accept" que me hicieron
+    // Hay un bloqueo entre a y b (en cualquier dirección).
+    function blockedBetween(a, b) {
+      return exists(/databases/$(db)/documents/blocks/$(a + '_' + b))
+        || exists(/databases/$(db)/documents/blocks/$(b + '_' + a));
+    }
+
+    function myAge() {
+      return get(/databases/$(db)/documents/users/$(request.auth.uid)).data.get('age', 0);
+    }
+
+    // Perfiles: cualquiera logueado los ve, solo el dueño los edita.
+    // Para guardar hacen falta: Necesito, Ofrezco, edad ≥ 18, foto, disponibilidad
+    // y la fecha de nacimiento (privada) de un mayor de edad.
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow write: if request.auth.uid == uid
+        && request.resource.data.needs is list && request.resource.data.needs.size() > 0
+        && request.resource.data.offers is list && request.resource.data.offers.size() > 0
+        && validIdentity(uid);
+
+      function validIdentity(uid) {
+        let d = request.resource.data;
+        return d.age is int && d.age >= 18 && d.age <= 120
+          && d.photo is string && d.photo.size() <= 200000
+          && d.photo.matches('data:image/(jpeg|webp);base64,.+')
+          && d.availability is list && d.availability.size() > 0
+          && adultBirthDate(getAfter(/databases/$(db)/documents/users/$(uid)/private/info).data.birthDate);
+      }
+
+      // Datos privados: solo los ve el dueño. La fecha se carga una vez y no se cambia.
+      match /private/{docId} {
+        allow read: if request.auth.uid == uid;
+        allow create: if request.auth.uid == uid && docId == 'info'
+          && request.resource.data.keys().hasOnly(['birthDate'])
+          && adultBirthDate(request.resource.data.birthDate);
+        allow update, delete: if false;
+      }
+    }
+
+    // Swipes: id = "origen_destino". Solo veo los míos y los "accept" que me hicieron.
+    // Para deslizar hay que tener el perfil completo (mayor de edad) y no estar bloqueados.
     match /swipes/{id} {
-      allow read: if request.auth != null && (resource.data.from == request.auth.uid
+      allow read: if signedIn() && (resource.data.from == request.auth.uid
         || (resource.data.to == request.auth.uid && resource.data.decision == 'accept'));
       allow create: if request.auth.uid == request.resource.data.from
         && id == request.resource.data.from + '_' + request.resource.data.to
-        && request.resource.data.decision in ['accept', 'pass'];
+        && request.resource.data.decision in ['accept', 'pass']
+        && myAge() >= 18
+        && !blockedBetween(request.resource.data.from, request.resource.data.to);
       allow update: if false;
     }
 
@@ -31,14 +75,50 @@ service cloud.firestore {
       allow update: if request.auth.uid in resource.data.users
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['confirmed']);
 
-      // Chat privado: solo los dos integrantes
+      // Chat privado: solo los dos integrantes, y nadie escribe si hay un bloqueo entre ellos
       match /messages/{msg} {
-        allow read: if request.auth.uid in get(/databases/$(db)/documents/matches/$(mid)).data.users;
-        allow create: if request.auth.uid in get(/databases/$(db)/documents/matches/$(mid)).data.users
+        function chatUsers() {
+          return get(/databases/$(db)/documents/matches/$(mid)).data.users;
+        }
+        allow read: if request.auth.uid in chatUsers();
+        allow create: if request.auth.uid in chatUsers()
+          && !blockedBetween(chatUsers()[0], chatUsers()[1])
           && request.resource.data.sender == request.auth.uid
           && request.resource.data.body is string
           && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 1000;
       }
+    }
+
+    // Reportes: los crea un integrante del match sobre el otro. Nadie los lee desde la app
+    // (se revisan en la consola de Firebase).
+    match /reports/{id} {
+      allow create: if signedIn() && validReport();
+      allow read, update, delete: if false;
+
+      function validReport() {
+        let d = request.resource.data;
+        let users = get(/databases/$(db)/documents/matches/$(d.matchId)).data.users;
+        return d.keys().hasOnly(['reporter', 'reported', 'matchId', 'reason', 'details', 'at'])
+          && d.reporter == request.auth.uid && d.reported != d.reporter
+          && request.auth.uid in users && d.reported in users
+          && d.reason in ['perfil-falso', 'menor', 'acoso', 'estafa', 'otro']
+          && d.details is string && d.details.size() <= 500
+          && d.at == request.time;
+      }
+    }
+
+    // Bloqueos: id = "quienBloquea_bloqueado". Los ven los dos involucrados;
+    // solo quien bloqueó puede desbloquear.
+    match /blocks/{id} {
+      allow read: if signedIn()
+        && (resource.data.blocker == request.auth.uid || resource.data.blocked == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['blocker', 'blocked', 'at'])
+        && request.resource.data.blocker == request.auth.uid
+        && request.resource.data.blocked is string
+        && request.resource.data.blocked != request.auth.uid
+        && id == request.resource.data.blocker + '_' + request.resource.data.blocked;
+      allow delete: if signedIn() && resource.data.blocker == request.auth.uid;
     }
   }
 }

@@ -5,13 +5,15 @@ import { TradeLine } from "./ui/TradeTicket";
 import { Chat } from "./Chat";
 
 export function matchStatus(m) {
+  if (m.blockedByMe) return { tone: "blocked", label: "Bloqueado", hint: "Lo bloqueaste. Podés desbloquear desde el chat." };
+  if (m.blockedMe) return { tone: "blocked", label: "No disponible", hint: "Este chat ya no está disponible." };
   if (m.completed) return { tone: "done", label: "Completado", hint: "Los dos confirmaron el intercambio." };
   if (m.iConfirmed) return { tone: "waiting", label: "Coordinando", hint: `Confirmaste. Falta ${m.other.displayName}.` };
   if (m.otherConfirmed) return { tone: "waiting", label: "Coordinando", hint: "Falta tu confirmación." };
   return { tone: "", label: "Coordinando", hint: "Acuerden día y lugar por chat." };
 }
 
-export function Matches({ me, matches, openId, onOpen, onClose, onGoDiscover }) {
+export function Matches({ me, matches, openId, onOpen, onClose, onGoDiscover, notify }) {
   const open = matches?.find((m) => m.id === openId);
 
   return (
@@ -48,7 +50,7 @@ export function Matches({ me, matches, openId, onOpen, onClose, onGoDiscover }) 
                       type="button" className="match-item" onClick={() => onOpen(m.id)}
                       aria-current={m.id === openId ? "true" : undefined}
                     >
-                      <Avatar uid={m.other.id} name={m.other.displayName} size={54} />
+                      <Avatar uid={m.other.id} name={m.other.displayName} photo={m.other.photo} size={56} />
                       <span className="name-row">
                         <b>{m.other.displayName}</b>
                         <span className="muted" style={{ fontSize: "0.85rem" }}>{m.other.city}</span>
@@ -71,7 +73,7 @@ export function Matches({ me, matches, openId, onOpen, onClose, onGoDiscover }) 
 
         <div className="chat-pane">
           {open
-            ? <Chat key={open.id} me={me} match={open} onBack={onClose} />
+            ? <Chat key={open.id} me={me} match={open} onBack={onClose} notify={notify} />
             : openId
               ? <div className="chat-placeholder"><p>Abriendo el chat…</p></div>
               : (

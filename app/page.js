@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { isConfigured } from "../lib/firebase";
 import { useSession } from "../hooks/useSession";
 import { useMatches } from "../hooks/useMatches";
+import { useBlocks } from "../hooks/useBlocks";
 import { authService } from "../services/authService";
 import { Welcome } from "../components/Welcome";
 import { AuthScreen } from "../components/AuthScreen";
@@ -58,8 +59,12 @@ function SignedInApp({ me, setMe, toast, notify }) {
   const [editing, setEditing] = useState(false);
   const [editorDirty, setEditorDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState(null); // acción a ejecutar si confirma salir sin guardar
-  const { matches } = useMatches(me);
-  const inProgress = useMemo(() => (matches || []).filter((m) => !m.completed).length, [matches]);
+  const blocks = useBlocks(me.id);
+  const { matches } = useMatches(me, blocks);
+  const inProgress = useMemo(
+    () => (matches || []).filter((m) => !m.completed && !m.blockedByMe && !m.blockedMe).length,
+    [matches],
+  );
 
   // Toda salida del editor pasa por acá: si hay cambios sin guardar, primero se pide confirmación.
   const leaveEditor = (action) => {
@@ -75,7 +80,7 @@ function SignedInApp({ me, setMe, toast, notify }) {
   if (tab === "discover") {
     view = (
       <Discover
-        me={me} notify={notify} hasMatches={!!matches?.length}
+        me={me} blocked={blocks.any} notify={notify} hasMatches={!!matches?.length}
         onEditProfile={editProfile}
         onGoMatches={() => go("matches")}
         onOpenChat={(id) => { setTab("matches"); setOpenMatch(id); }}
@@ -84,7 +89,7 @@ function SignedInApp({ me, setMe, toast, notify }) {
   } else if (tab === "matches") {
     view = (
       <Matches
-        me={me} matches={matches} openId={openMatch}
+        me={me} matches={matches} openId={openMatch} notify={notify}
         onOpen={setOpenMatch} onClose={() => setOpenMatch(null)} onGoDiscover={() => go("discover")}
       />
     );
